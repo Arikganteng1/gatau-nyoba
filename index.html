@@ -13,6 +13,7 @@
       --muted: #9aa6b2;
       --accent: #38bdf8;
       --ok: #22c55e;
+      --err: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
@@ -45,10 +46,12 @@
       color: #071018;
       border: 0;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 11px 16px;
       font-weight: 700;
+      font-size: 14px;
       cursor: pointer;
     }
+    button:active { opacity: 0.9; }
     input, textarea, select {
       width: 100%;
       margin-top: 6px;
@@ -60,9 +63,10 @@
       padding: 10px;
       font-size: 14px;
     }
-    .status { font-size: 13px; color: var(--ok); min-height: 18px; margin-top: 8px; }
+    .status { font-size: 13px; color: var(--ok); min-height: 18px; margin-top: 10px; word-break: break-word; }
+    .status.error { color: var(--err); }
     a { color: var(--accent); text-decoration: none; }
-    .nav { display: flex; gap: 14px; font-size: 13px; margin-top: 8px; }
+    .nav { display: flex; gap: 14px; font-size: 13px; margin-top: 12px; }
   </style>
 </head>
 <body>
@@ -71,7 +75,7 @@
       <div class="badge">RikVerse Creative Platform • Sandbox</div>
       <h1>RikVerse TikTok Publisher</h1>
       <p>Workspace uji coba OAuth 2.0 (Login Kit) dan alur persiapan unggah video ke TikTok (Content Posting API).</p>
-      <button id="connectBtn" type="button">Connect TikTok (Setup Backend)</button>
+      <button id="connectBtn" type="button">Connect TikTok</button>
       <div class="status" id="authStatus"></div>
       <div class="nav">
         <a href="#terms">Terms of Service</a>
@@ -106,14 +110,23 @@
   </div>
 
   <script>
-    const CLIENT_KEY = "aw5qc09nde6aezoz";
-    const REDIRECT_URI = `${location.origin}/api/tiktok/callback`;
+    const PROD_ORIGIN = "https://gatau-nyoba.vercel.app";
+    const authStatus = document.getElementById("authStatus");
 
+    // Jika kebetulan terlanjur membuka URL preview Vercel, beri peringatan singkat
+    if (location.origin !== PROD_ORIGIN && location.hostname.endsWith(".vercel.app")) {
+      authStatus.className = "status error";
+      authStatus.textContent = "Perhatian: Kamu sedang membuka URL preview. Buka domain utama: " + PROD_ORIGIN;
+    }
+
+    // Tombol Connect TikTok langsung memicu serverless function OAuth
     document.getElementById("connectBtn").addEventListener("click", () => {
-      document.getElementById("authStatus").textContent =
-        `Siap OAuth — Client Key: ${CLIENT_KEY} | Callback: ${REDIRECT_URI} (aktifkan /api/tiktok/auth di backend Vercel).`;
+      authStatus.className = "status";
+      authStatus.textContent = "Mengarahkan ke halaman login TikTok...";
+      window.location.href = "/api/tiktok/auth";
     });
 
+    // Simulasi antrean draft lokal
     document.getElementById("simBtn").addEventListener("click", () => {
       const cap = document.getElementById("caption").value.trim() || "(tanpa caption)";
       const mode = document.getElementById("mode").value;
