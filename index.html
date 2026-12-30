@@ -1,138 +1,297 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" class="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>RikVerse — TikTok Publishing Workspace</title>
+  <title>RikVerse TikTok Publisher</title>
   <style>
     :root {
-      --bg: #0b0d10;
-      --card: #13171d;
-      --line: #232a34;
-      --text: #eef2f6;
-      --muted: #9aa6b2;
-      --accent: #38bdf8;
+      --bg: #0b0d12;
+      --card: #131722;
+      --line: #242b3d;
+      --text: #eef2ff;
+      --muted: #9aa5be;
+      --accent: #22a7f0;
       --ok: #22c55e;
       --err: #ef4444;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, sans-serif;
+      padding: 20px 14px 48px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 20px;
     }
-    .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap {
+      max-width: 540px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 14px;
-      padding: 18px;
+      border-radius: 18px;
+      padding: 20px;
     }
-    h1, h2 { margin: 0 0 8px; font-size: 18px; }
-    p { margin: 0 0 10px; color: var(--muted); line-height: 1.55; font-size: 14px; }
     .badge {
       display: inline-block;
       font-size: 12px;
-      padding: 4px 10px;
+      color: #7dd3fc;
+      background: rgba(34, 167, 240, 0.14);
+      border: 1px solid rgba(34, 167, 240, 0.35);
+      padding: 5px 10px;
       border-radius: 999px;
-      background: rgba(56,189,248,.12);
-      color: var(--accent);
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
-    button {
-      background: var(--accent);
-      color: #071018;
-      border: 0;
-      border-radius: 10px;
-      padding: 11px 16px;
-      font-weight: 700;
+    h1, h2 { margin: 0 0 8px; font-size: 20px; }
+    p { margin: 0 0 14px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+    input[type="text"], select, input[type="file"] {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--line);
+      background: #0d1018;
+      color: var(--text);
       font-size: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    a.btn-link { text-decoration: none; }
+    button {
+      border: 0;
+      border-radius: 11px;
+      padding: 11px 15px;
+      font-size: 14px;
+      font-weight: 600;
       cursor: pointer;
     }
-    button:active { opacity: 0.9; }
-    input, textarea, select {
-      width: 100%;
-      margin-top: 6px;
-      margin-bottom: 12px;
-      background: #0d1015;
-      color: var(--text);
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #06131c; }
+    .btn-ghost { background: #1c2233; color: var(--text); border: 1px solid var(--line); }
+    .links { display: flex; gap: 14px; margin-top: 14px; font-size: 13px; }
+    .links a { color: #38bdf8; text-decoration: none; }
+    .status {
+      margin-top: 12px;
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #0d1018;
       border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 10px;
-      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
-    .status { font-size: 13px; color: var(--ok); min-height: 18px; margin-top: 10px; word-break: break-word; }
-    .status.error { color: var(--err); }
-    a { color: var(--accent); text-decoration: none; }
-    .nav { display: flex; gap: 14px; font-size: 13px; margin-top: 12px; }
+    .ok { color: var(--ok); }
+    .err { color: var(--err); }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="card">
+    <section class="card">
       <div class="badge">RikVerse Creative Platform • Sandbox</div>
       <h1>RikVerse TikTok Publisher</h1>
-      <p>Workspace uji coba OAuth 2.0 (Login Kit) dan alur persiapan unggah video ke TikTok (Content Posting API).</p>
-      <button id="connectBtn" type="button">Connect TikTok</button>
-      <div class="status" id="authStatus"></div>
-      <div class="nav">
+      <p>Workspace uji coba OAuth 2.0 (Login Kit) dan alur unggah draf video ke TikTok (Content Posting API).</p>
+      <div class="row">
+        <a class="btn-link" href="/api/tiktok/auth">
+          <button type="button" class="btn-primary">Connect TikTok</button>
+        </a>
+        <button type="button" class="btn-ghost" id="btnLogout">Putus Koneksi</button>
+      </div>
+      <div id="authStatus" class="status">Memeriksa status koneksi...</div>
+      <div class="links">
         <a href="#terms">Terms of Service</a>
         <a href="#privacy">Privacy Policy</a>
       </div>
-    </div>
+    </section>
 
-    <div class="card">
+    <section class="card">
       <h2>Draft Upload Preview</h2>
-      <label>Judul / Caption
-        <input id="caption" placeholder="Contoh: Recap perjalanan 30 detik #travel" />
-      </label>
-      <label>Mode Publikasi
-        <select id="mode">
-          <option value="inbox">Kirim ke Draft / Inbox TikTok</option>
-          <option value="direct">Direct Post (setelah review scope)</option>
-        </select>
-      </label>
-      <button id="simBtn" type="button">Simulasikan Antrean</button>
-      <div class="status" id="queueStatus"></div>
-    </div>
+      <label for="captionInput">Judul / Caption</label>
+      <input
+        id="captionInput"
+        type="text"
+        placeholder="Contoh: Recap perjalanan 30 detik #travel"
+        maxlength="150"
+      />
 
-    <div class="card" id="terms">
+      <label for="modeSelect">Mode Publikasi</label>
+      <select id="modeSelect">
+        <option value="inbox" selected>Kirim ke Draft / Inbox TikTok</option>
+      </select>
+
+      <label for="videoInput">File Video (MP4 / MOV)</label>
+      <input id="videoInput" type="file" accept="video/mp4,video/quicktime" />
+
+      <div class="row">
+        <button type="button" class="btn-primary" id="btnUpload">Upload Draft ke TikTok</button>
+        <button type="button" class="btn-ghost" id="btnSim">Simulasikan Antrean</button>
+      </div>
+      <div id="uploadStatus" class="status">Belum ada antrean atau upload.</div>
+    </section>
+
+    <section class="card" id="terms">
       <h2>Terms of Service</h2>
-      <p>RikVerse menyediakan alat bantu pengelolaan template dan persiapan unggah konten. Pengguna bertanggung jawab atas hak cipta, audio, dan kepatuhan terhadap aturan TikTok.</p>
-    </div>
-
-    <div class="card" id="privacy">
-      <h2>Privacy Policy</h2>
-      <p>Token akses TikTok hanya dipakai untuk autentikasi dan pengiriman konten yang diminta pengguna. Kami tidak menjual data akun pengguna ke pihak ketiga.</p>
-    </div>
+      <p>
+        RikVerse menyediakan alat bantu pengelolaan template dan persiapan unggah draf video ke TikTok
+        melalui alur otorisasi resmi pengguna. Pengguna bertanggung jawab atas hak cipta dan kelayakan
+        konten yang dikirimkan.
+      </p>
+      <h2 id="privacy">Privacy Policy</h2>
+      <p>
+        Token akses OAuth disimpan pada cookie server (<code>HttpOnly</code>) untuk kebutuhan permintaan
+        API dan dapat dihapus kapan saja melalui tombol <strong>Putus Koneksi</strong>.
+      </p>
+    </section>
   </div>
 
   <script>
-    const PROD_ORIGIN = "https://gatau-nyoba.vercel.app";
     const authStatus = document.getElementById("authStatus");
+    const uploadStatus = document.getElementById("uploadStatus");
+    const captionInput = document.getElementById("captionInput");
+    const videoInput = document.getElementById("videoInput");
+    const btnUpload = document.getElementById("btnUpload");
+    const btnLogout = document.getElementById("btnLogout");
+    const btnSim = document.getElementById("btnSim");
 
-    // Jika kebetulan terlanjur membuka URL preview Vercel, beri peringatan singkat
-    if (location.origin !== PROD_ORIGIN && location.hostname.endsWith(".vercel.app")) {
-      authStatus.className = "status error";
-      authStatus.textContent = "Perhatian: Kamu sedang membuka URL preview. Buka domain utama: " + PROD_ORIGIN;
+    function cleanConnectedQuery() {
+      const url = new URL(location.href);
+      if (url.searchParams.has("tiktok") || url.searchParams.has("open_id")) {
+        url.searchParams.delete("tiktok");
+        url.searchParams.delete("open_id");
+        history.replaceState({}, "", url.pathname + (url.search || ""));
+      }
     }
 
-    // Tombol Connect TikTok langsung memicu serverless function OAuth
-    document.getElementById("connectBtn").addEventListener("click", () => {
-      authStatus.className = "status";
-      authStatus.textContent = "Mengarahkan ke halaman login TikTok...";
-      window.location.href = "/api/tiktok/auth";
+    async function refreshSession() {
+      const qs = new URLSearchParams(location.search);
+      const openIdFromQuery = qs.get("open_id");
+      const justConnected = qs.get("tiktok") === "connected";
+
+      try {
+        const res = await fetch("/api/tiktok/upload", { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+
+        if (data.connected) {
+          authStatus.innerHTML =
+            '<span class="ok">Terhubung</span> • open_id: ' +
+            (data.open_id || openIdFromQuery || "-");
+        } else if (justConnected) {
+          authStatus.innerHTML =
+            '<span class="ok">Login berhasil</span> • open_id: ' +
+            (openIdFromQuery || "-");
+        } else {
+          authStatus.textContent = "Belum terhubung. Klik Connect TikTok.";
+        }
+      } catch (err) {
+        authStatus.textContent = "Gagal memeriksa sesi: " + err.message;
+      } finally {
+        cleanConnectedQuery();
+      }
+    }
+
+    btnLogout.addEventListener("click", async () => {
+      btnLogout.disabled = true;
+      try {
+        await fetch("/api/tiktok/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" }),
+        });
+        await refreshSession();
+      } finally {
+        btnLogout.disabled = false;
+      }
     });
 
-    // Simulasi antrean draft lokal
-    document.getElementById("simBtn").addEventListener("click", () => {
-      const cap = document.getElementById("caption").value.trim() || "(tanpa caption)";
-      const mode = document.getElementById("mode").value;
-      document.getElementById("queueStatus").textContent =
-        `Draft lokal siap (${mode}): ${cap}`;
+    btnSim.addEventListener("click", () => {
+      const file = videoInput.files?.[0];
+      uploadStatus.textContent = JSON.stringify(
+        {
+          simulated: true,
+          mode: "inbox_draft",
+          caption: captionInput.value || "(kosong)",
+          file: file
+            ? { name: file.name, size: file.size, type: file.type || "video/mp4" }
+            : null,
+        },
+        null,
+        2
+      );
     });
+
+    btnUpload.addEventListener("click", async () => {
+      const file = videoInput.files?.[0];
+      if (!file) {
+        uploadStatus.innerHTML = '<span class="err">Pilih file MP4 atau MOV dulu.</span>';
+        return;
+      }
+
+      btnUpload.disabled = true;
+      uploadStatus.textContent = "1/3 Menginisialisasi upload ke TikTok Inbox...";
+
+      try {
+        const contentType = file.type || "video/mp4";
+        const initRes = await fetch("/api/tiktok/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileSize: file.size,
+            contentType,
+            caption: captionInput.value || "",
+          }),
+        });
+
+        const initData = await initRes.json().catch(() => ({}));
+        if (!initRes.ok || !initData.upload_url) {
+          uploadStatus.innerHTML =
+            '<span class="err">Init gagal:</span>\n' +
+            JSON.stringify(initData, null, 2);
+          return;
+        }
+
+        const { upload_url, chunk_size, total_chunk_count, publish_id } = initData;
+
+        for (let i = 0; i < total_chunk_count; i++) {
+          const start = i * chunk_size;
+          const end = i === total_chunk_count - 1 ? file.size : start + chunk_size;
+          const chunk = file.slice(start, end);
+
+          uploadStatus.textContent =
+            "2/3 Mengunggah chunk " + (i + 1) + "/" + total_chunk_count + "...";
+
+          const putRes = await fetch(upload_url, {
+            method: "PUT",
+            headers: {
+              "Content-Type": contentType,
+              "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + file.size,
+            },
+            body: chunk,
+          });
+
+          if (!putRes.ok) {
+            uploadStatus.innerHTML =
+              '<span class="err">Chunk ' +
+              (i + 1) +
+              " gagal (" +
+              putRes.status +
+              ")</span>";
+            return;
+          }
+        }
+
+        uploadStatus.innerHTML =
+          '<span class="ok">3/3 Draft terkirim ke Inbox TikTok!</span>\npublish_id: ' +
+          (publish_id || "-");
+      } catch (err) {
+        uploadStatus.innerHTML =
+          '<span class="err">Error upload:</span> ' + err.message;
+      } finally {
+        btnUpload.disabled = false;
+      }
+    });
+
+    refreshSession();
   </script>
 </body>
 </html>
