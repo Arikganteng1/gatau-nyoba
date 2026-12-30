@@ -260,22 +260,25 @@
           uploadStatus.textContent =
             "2/3 Mengunggah chunk " + (i + 1) + "/" + total_chunk_count + "...";
 
-          const putRes = await fetch(upload_url, {
+          const putRes = await fetch("/api/tiktok/chunk", {
             method: "PUT",
             headers: {
               "Content-Type": contentType,
               "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + file.size,
+              "x-upload-url": upload_url,
             },
             body: chunk,
           });
 
+          const putData = await putRes.json().catch(() => ({}));
           if (!putRes.ok) {
             uploadStatus.innerHTML =
               '<span class="err">Chunk ' +
               (i + 1) +
               " gagal (" +
               putRes.status +
-              ")</span>";
+              "):</span>\n" +
+              JSON.stringify(putData, null, 2);
             return;
           }
         }
