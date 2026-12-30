@@ -1,80 +1,138 @@
-import { getConfig, parseCookies, verifyPayload } from "./_lib.js";
+import crypto from "crypto";
 
-const INIT_INBOX_URL = "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/";
+const TIKTOK_INBOX_INIT_URL =
+  "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/";
+
+function parseCookies(req) {
+  const header = req.headers?.cookie || "";
+  return Object.fromEntries(
+    header
+      .split(";")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const idx = part.indexOf("=");
+        if (idx === -1) return [part, ""];
+        return [part.slice(0, idx), decodeURIComponent(part.slice(idx + 1))];
+      })
+  );
+}
+
+function clearTikTokCookies(res) {
+  res.setHeader("Set-Cookie", [
+    "tt_access_token=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+    "tt_refresh_token=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+    "tt_open_id=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0",
+  ]);
+}
+
+function computeChunkPlan(fileSize) {
+  const minChunkSize = 5 * 1024 * 1024;
+  if (fileSize <= minChunkSize) {
+    return { chunkSize: fileSize, totalChunkCount: 1 };
+  }
+  const chunkSize = Math.min(10 * 1024 * 1024, fileSize);
+  const totalChunkCount = Math.max(1, Math.floor(fileSize / chunkSize));
+  return { chunkSize, totalChunkCount };
+}
 
 export default async function handler(req, res) {
+  const cookies = parseCookies(req);
+
+  if (req.method === "GET") {
+    const connected = Boolean(cookies.tt_access_token);
+    return res.status(200).json({
+      ok: true,
+      connected,
+      open_id: cookies.tt_open_id || null,
+    });
+  }
+
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
+  const body = req.body || {};
+
+  if (body.action === "logout") {
+    clearTikTokCookies(res);
+    return res.status(200).json({ ok: true, connected: false });
+  }
+
   try {
-    const { cookieSecret } = getConfig();
-    const cookies = parseCookies(req);
-    const session = verifyPayload(cookies.rv_tt_session, cookieSecret);
+    const accessToken =
+      req.headers["x-tiktok-access-token"] ||
+      cookies.tt_access_token ||
+      process.env.TIKTOK_SANDBOX_ACCESS_TOKEN;
 
-    if (!session?.access_token) {
-      return res.status(401).json({ error: "TikTok belum terhubung" });
+    if (!accessToken) {
+      return res.status(401).json({
+        error: "Missing TikTok access token",
+        hint: "Klik Connect TikTok dulu sampai balik ke /api/tiktok/callback.",
+      });
     }
 
-    // Frontend kirim base64/buffer kecil atau URL video yang sudah di-host sementara
-    const { videoUrl, videoSize } = req.body || {};
-    if (!videoUrl || !videoSize) {
-      return res.status(400).json({ error: "Butuh videoUrl dan videoSize" });
+    const fileSize = Number(body.fileSize);
+    const caption = String(body.caption || "").trim();
+    const contentType = String(body.contentType || "video/mp4");
+
+    if (!fileSize || Number.isNaN(fileSize) || fileSize <= 0) {
+      return res.status(400).json({
+        error: "Invalid fileSize",
+        hint: "Pilih file MP4 atau MOV terlebih dahulu.",
+      });
     }
 
-    // 1. Inisialisasi upload ke TikTok Inbox (Draft)
-    const initRes = await fetch(INIT_INBOX_URL, {
+    if (!["video/mp4", "video/quicktime"].includes(contentType)) {
+      return res.status(400).json({
+        error: "Unsupported contentType",
+        hint: "Gunakan file video/mp4 atau video/quicktime.",
+      });
+    }
+
+    const { chunkSize, totalChunkCount } = computeChunkPlan(fileSize);
+
+    const initResp = await fetch(TIKTOK_INBOX_INIT_URL, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${session.access_token}`,
+        Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json; charset=UTF-8",
       },
       body: JSON.stringify({
         source_info: {
           source: "FILE_UPLOAD",
-          video_size: Number(videoSize),
-          chunk_size: Number(videoSize),
-          total_chunk_count: 1,
+          video_size: fileSize,
+          chunk_size: chunkSize,
+          total_chunk_count: totalChunkCount,
+        },
+        post_info: {
+          title: caption.slice(0, 150),
         },
       }),
     });
 
-    const initJson = await initRes.json();
-    if (!initRes.ok || !initJson?.data?.upload_url) {
-      return res.status(400).json({
-        error: "Gagal init upload TikTok",
-        detail: initJson,
+    const initData = await initResp.json().catch(() => ({}));
+    const apiErrCode = initData?.error?.code;
+
+    if (!initResp.ok || (apiErrCode && apiErrCode !== "ok")) {
+      return res.status(initResp.status || 400).json({
+        error: "TikTok inbox init failed",
+        request_id: crypto.randomUUID(),
+        details: initData,
       });
-    }
-
-    // 2. Ambil bytes video dari URL sumber lalu kirim PUT ke upload_url TikTok
-    const videoRes = await fetch(videoUrl);
-    if (!videoRes.ok) {
-      return res.status(400).json({ error: "Gagal mengambil file video sumber" });
-    }
-    const videoBuffer = Buffer.from(await videoRes.arrayBuffer());
-
-    const putRes = await fetch(initJson.data.upload_url, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "video/mp4",
-        "Content-Length": String(videoBuffer.length),
-        "Content-Range": `bytes 0-${videoBuffer.length - 1}/${videoBuffer.length}`,
-      },
-      body: videoBuffer,
-    });
-
-    if (!putRes.ok) {
-      const errText = await putRes.text();
-      return res.status(400).json({ error: "Gagal upload chunk video", detail: errText });
     }
 
     return res.status(200).json({
       ok: true,
-      publish_id: initJson.data.publish_id,
-      mode: "inbox_draft",
+      publish_id: initData.data?.publish_id || null,
+      upload_url: initData.data?.upload_url || null,
+      chunk_size: chunkSize,
+      total_chunk_count: totalChunkCount,
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({
+      error: "Upload init error",
+      message: err?.message || "Unknown error",
+    });
   }
 }
