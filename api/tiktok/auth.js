@@ -1,8 +1,8 @@
 import crypto from "crypto";
 
 export default function handler(req, res) {
-  const clientKey = process.env.TIKTOK_CLIENT_KEY;
-  const redirectUri = process.env.TIKTOK_REDIRECT_URI;
+  const clientKey = process.env.TIKTOK_CLIENT_KEY?.trim();
+  const redirectUri = process.env.TIKTOK_REDIRECT_URI?.trim();
 
   if (!clientKey || !redirectUri) {
     return res.status(500).json({ error: "Missing TikTok env variables" });
@@ -30,5 +30,16 @@ export default function handler(req, res) {
     code_challenge_method: "S256",
   });
 
-  res.redirect(302, `https://www.tiktok.com/v2/auth/authorize/?${params.toString()}`);
+  const authUrl = `https://www.tiktok.com/v2/auth/authorize/?${params.toString()}`;
+
+  // Opsional: cek URL & key ter-masking tanpa redirect dulu
+  if (req.query?.debug === "1") {
+    return res.status(200).json({
+      client_key_preview: `${clientKey.slice(0, 4)}...${clientKey.slice(-4)}`,
+      redirect_uri: redirectUri,
+      authUrl,
+    });
+  }
+
+  return res.redirect(302, authUrl);
 }
