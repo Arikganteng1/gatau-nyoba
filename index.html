@@ -13,6 +13,7 @@
       --muted: #9aa5be;
       --accent: #22a7f0;
       --ok: #22c55e;
+      --warn: #f59e0b;
       --err: #ef4444;
     }
     * { box-sizing: border-box; }
@@ -57,6 +58,12 @@
       color: var(--text);
       font-size: 14px;
     }
+    .hint {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .hint.warn { color: var(--warn); }
     .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
     a.btn-link { text-decoration: none; }
     button {
@@ -83,6 +90,7 @@
       word-break: break-word;
     }
     .ok { color: var(--ok); }
+    .warn { color: var(--warn); }
     .err { color: var(--err); }
   </style>
 </head>
@@ -122,9 +130,11 @@
 
       <label for="videoInput">File Video (MP4 / MOV)</label>
       <input id="videoInput" type="file" accept="video/mp4,video/quicktime" />
+      <div id="fileHint" class="hint">Rekomendasi proxy Vercel: &le; 4.5 MB agar tidak kena 413.</div>
 
       <div class="row">
         <button type="button" class="btn-primary" id="btnUpload">Upload Draft ke TikTok</button>
+        <button type="button" class="btn-ghost" id="btnDirectPut">Direct PUT (Bypass Proxy)</button>
         <button type="button" class="btn-ghost" id="btnSim">Simulasikan Antrean</button>
       </div>
       <div id="uploadStatus" class="status">Belum ada antrean atau upload.</div>
@@ -146,13 +156,38 @@
   </div>
 
   <script>
+    const PROXY_SAFE_LIMIT = 4.5 * 1024 * 1024;
+
     const authStatus = document.getElementById("authStatus");
     const uploadStatus = document.getElementById("uploadStatus");
     const captionInput = document.getElementById("captionInput");
     const videoInput = document.getElementById("videoInput");
+    const fileHint = document.getElementById("fileHint");
     const btnUpload = document.getElementById("btnUpload");
+    const btnDirectPut = document.getElementById("btnDirectPut");
     const btnLogout = document.getElementById("btnLogout");
     const btnSim = document.getElementById("btnSim");
+
+    function formatMB(bytes) {
+      return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+    }
+
+    videoInput.addEventListener("change", () => {
+      const file = videoInput.files?.[0];
+      if (!file) {
+        fileHint.className = "hint";
+        fileHint.textContent = "Rekomendasi proxy Vercel: ≤ 4.5 MB agar tidak kena 413.";
+        return;
+      }
+      if (file.size > PROXY_SAFE_LIMIT) {
+        fileHint.className = "hint warn";
+        fileHint.textContent =
+          "Ukuran " + formatMB(file.size) + " (> 4.5 MB): proxy Vercel berisiko 413. Akan otomatis coba Direct PUT jika 413.";
+      } else {
+        fileHint.className = "hint";
+        fileHint.textContent = "Ukuran " + formatMB(file.size) + " (aman untuk proxy Vercel).";
+      }
+    });
 
     function cleanConnectedQuery() {
       const url = new URL(location.href);
@@ -220,7 +255,82 @@
       );
     });
 
-    btnUpload.addEventListener("click", async () => {
+    async function putChunks(file, contentType, initData, forceDirect) {
+      const { upload_url, chunk_size, total_chunk_count, publish_id } = initData;
+      let useDirect = Boolean(forceDirect);
+
+      for (let i = 0; i < total_chunk_count; i++) {
+        const start = i * chunk_size;
+        const end = i === total_chunk_count - 1 ? file.size : start + chunk_size;
+        const chunk = file.slice(start, end);
+        const rangeHeader = "bytes " + start + "-" + (end - 1) + "/" + file.size;
+
+        uploadStatus.textContent =
+          "2/3 Mengunggah chunk " +
+          (i + 1) +
+          "/" +
+          total_chunk_count +
+          (useDirect ? " (Direct PUT)..." : " (via Proxy)...");
+
+        if (!useDirect) {
+          const proxyRes = await fetch("/api/tiktok/chunk", {
+            method: "PUT",
+            headers: {
+              "Content-Type": contentType,
+              "Content-Range": rangeHeader,
+              "x-upload-url": upload_url,
+            },
+            body: chunk,
+          });
+
+          const proxyData = await proxyRes.json().catch(() => ({}));
+
+          if (proxyRes.status === 413) {
+            useDirect = true;
+            uploadStatus.innerHTML =
+              '<span class="warn">Proxy kena 413 (file > 4.5 MB). Mencoba Direct PUT ke upload_url...</span>';
+          } else if (!proxyRes.ok) {
+            throw new Error(
+              "Chunk " +
+                (i + 1) +
+                " gagal via proxy (" +
+                proxyRes.status +
+                "): " +
+                JSON.stringify(proxyData)
+            );
+          } else {
+            continue;
+          }
+        }
+
+        const directRes = await fetch(upload_url, {
+          method: "PUT",
+          headers: {
+            "Content-Type": contentType,
+            "Content-Range": rangeHeader,
+          },
+          body: chunk,
+        });
+
+        if (!directRes.ok) {
+          const directErr = await directRes.text().catch(() => "");
+          throw new Error(
+            "Chunk " +
+              (i + 1) +
+              " gagal Direct PUT (" +
+              directRes.status +
+              " / CORS): " +
+              (directErr || directRes.statusText)
+          );
+        }
+      }
+
+      uploadStatus.innerHTML =
+        '<span class="ok">3/3 Draft terkirim ke Inbox TikTok!</span>\npublish_id: ' +
+        (publish_id || "-");
+    }
+
+    async function runUpload(forceDirect) {
       const file = videoInput.files?.[0];
       if (!file) {
         uploadStatus.innerHTML = '<span class="err">Pilih file MP4 atau MOV dulu.</span>';
@@ -228,6 +338,7 @@
       }
 
       btnUpload.disabled = true;
+      btnDirectPut.disabled = true;
       uploadStatus.textContent = "1/3 Menginisialisasi upload ke TikTok Inbox...";
 
       try {
@@ -250,49 +361,18 @@
           return;
         }
 
-        const { upload_url, chunk_size, total_chunk_count, publish_id } = initData;
-
-        for (let i = 0; i < total_chunk_count; i++) {
-          const start = i * chunk_size;
-          const end = i === total_chunk_count - 1 ? file.size : start + chunk_size;
-          const chunk = file.slice(start, end);
-
-          uploadStatus.textContent =
-            "2/3 Mengunggah chunk " + (i + 1) + "/" + total_chunk_count + "...";
-
-          const putRes = await fetch("/api/tiktok/chunk", {
-            method: "PUT",
-            headers: {
-              "Content-Type": contentType,
-              "Content-Range": "bytes " + start + "-" + (end - 1) + "/" + file.size,
-              "x-upload-url": upload_url,
-            },
-            body: chunk,
-          });
-
-          const putData = await putRes.json().catch(() => ({}));
-          if (!putRes.ok) {
-            uploadStatus.innerHTML =
-              '<span class="err">Chunk ' +
-              (i + 1) +
-              " gagal (" +
-              putRes.status +
-              "):</span>\n" +
-              JSON.stringify(putData, null, 2);
-            return;
-          }
-        }
-
-        uploadStatus.innerHTML =
-          '<span class="ok">3/3 Draft terkirim ke Inbox TikTok!</span>\npublish_id: ' +
-          (publish_id || "-");
+        await putChunks(file, contentType, initData, forceDirect);
       } catch (err) {
         uploadStatus.innerHTML =
           '<span class="err">Error upload:</span> ' + err.message;
       } finally {
         btnUpload.disabled = false;
+        btnDirectPut.disabled = false;
       }
-    });
+    }
+
+    btnUpload.addEventListener("click", () => runUpload(false));
+    btnDirectPut.addEventListener("click", () => runUpload(true));
 
     refreshSession();
   </script>
