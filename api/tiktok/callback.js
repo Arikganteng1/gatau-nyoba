@@ -1,4 +1,6 @@
 const TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
+const DEFAULT_ORIGIN = "https://rikverse.my.id";
+const DEFAULT_REDIRECT_URI = `${DEFAULT_ORIGIN}/api/tiktok/callback`;
 
 function parseCookies(req) {
   const header = req.headers?.cookie || "";
@@ -38,6 +40,24 @@ function clearCookies(res, names) {
   res.setHeader("Set-Cookie", list);
 }
 
+function getBaseOrigin(req, redirectUri) {
+  try {
+    const parsed = new URL(redirectUri);
+    if (parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Abaikan jika redirectUri bukan URL penuh yang valid
+  }
+
+  const host = req.headers?.["x-forwarded-host"] || req.headers?.host;
+  if (host) {
+    return `https://${String(host).split(",")[0].trim()}`;
+  }
+
+  return DEFAULT_ORIGIN;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -61,14 +81,12 @@ export default async function handler(req, res) {
 
   const clientKey = process.env.TIKTOK_CLIENT_KEY;
   const clientSecret = process.env.TIKTOK_CLIENT_SECRET;
-  const redirectUri =
-    process.env.TIKTOK_REDIRECT_URI ||
-    "https://gatau-nyoba.vercel.app/api/tiktok/callback";
+  const redirectUri = process.env.TIKTOK_REDIRECT_URI || DEFAULT_REDIRECT_URI;
 
   if (!clientKey || !clientSecret) {
     return res.status(500).json({
       error: "Missing TikTok environment variables",
-      hint: "Pastikan TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET Sandbox sudah terpasang di Vercel.",
+      hint: "Pastikan TIKTOK_CLIENT_KEY dan TIKTOK_CLIENT_SECRET sudah terpasang di Vercel.",
     });
   }
 
@@ -146,8 +164,9 @@ export default async function handler(req, res) {
       });
     }
 
+    const baseOrigin = getBaseOrigin(req, redirectUri);
     res.writeHead(302, {
-      Location: `/?tiktok=connected&open_id=${encodeURIComponent(tokenData.open_id || "")}`,
+      Location: `${baseOrigin}/?tiktok=connected&open_id=${encodeURIComponent(tokenData.open_id || "")}`,
     });
     return res.end();
   } catch (err) {
